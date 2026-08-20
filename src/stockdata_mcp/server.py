@@ -27,10 +27,34 @@ from .qualtrim import QualtrimClient, QualtrimError  # noqa: E402
 mcp = MCPServer(
     "stockdata",
     instructions=(
-        "Stock research data. Prefer the fmp_* tools for raw fundamentals, quotes, "
-        "statements, estimates and screening. Use the qualtrim_* tools (when present) "
-        "for Qualtrim's own derived analysis and for the user's portfolios and "
-        "watchlists. Nothing returned here is investment advice."
+        "Stock research over two backends.\n\n"
+        "BACKEND CHOICE. Use fmp_* for anything raw: statements, quotes, ratios, "
+        "estimates, prices, dividends, screening. Use qualtrim_* only for what "
+        "Qualtrim derives on top of that (their DCF, curated KPI charts, AI "
+        "commentary, dip finder) or when the user's own portfolio or watchlist is "
+        "the subject. Qualtrim buys its raw data from FMP, so routing a plain "
+        "financial number through it is a slower path to the same figure against a "
+        "rate-limited private API. Call backend_status if unsure what is configured.\n\n"
+        "FMP FREE TIER. fmp_screener, fmp_reference, fmp_news, fmp_insider_trading "
+        "and fmp_technical_indicator need a paid plan; everything else works free. "
+        "Do not retry a plan error with different arguments — the plan is the "
+        "constraint, not the request. For indicators, pull fmp_historical_prices and "
+        "compute the series directly. Roughly 250 requests/day: pass limit, and pass "
+        "from_date/to_date on price history or you get the entire series.\n\n"
+        "QUALTRIM. Undocumented private API; keep calls to interactive volumes and "
+        "never loop it over a symbol list. A 404 means the route moved, not that the "
+        "ticker is wrong. qualtrim_dcf returning empty means no DCF is saved for that "
+        "symbol, not a failure. Portfolio and watchlist ids are UUIDs — list them "
+        "first, never guess. The write tools are disabled unless the operator sets "
+        "QUALTRIM_ENABLE_WRITES; do not suggest enabling them unless the user asks to "
+        "change their account.\n\n"
+        "REPORTING. Give every figure its period — 'revenue $416B (FY2025)', not "
+        "'revenue $416B'; the date on a statement is the fiscal period end and drifts "
+        "from the calendar year. Say when a number is TTM rather than a fiscal period, "
+        "and when a quote is stale. Never answer 'is it cheap' from a single multiple: "
+        "pair valuation with growth and a DCF, and report it when two models disagree.\n\n"
+        "Nothing returned here is investment advice. Present what the numbers say, "
+        "including what cuts against the thesis, and let the user decide."
     ),
 )
 

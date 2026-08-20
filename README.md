@@ -61,8 +61,17 @@ client can pass `-e` if you'd rather.
 
 Check it from any session with `backend_status`.
 
-There is a companion skill at `.claude/skills/stock-research/`, symlinked into
-`~/.claude/skills/`, that teaches Claude which backend to use for what.
+### Guidance for the model
+
+The server ships its own usage instructions over the MCP protocol — backend
+choice, free-tier limits, Qualtrim's quirks, how to report figures. Every MCP
+client receives these automatically, with no extra setup.
+
+There is also a fuller skill at `.claude/skills/stock-research/` covering
+research workflows in more depth. Claude Code reads it from
+`~/.claude/skills/` (symlink it there). Claude Desktop manages skills in its own
+location and will not pick it up from that directory — it relies on the server
+instructions above, which carry the decision-critical parts.
 
 ## Configuration
 
