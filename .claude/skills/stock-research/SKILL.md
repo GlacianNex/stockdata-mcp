@@ -87,8 +87,7 @@ Use it rather than reporting a capability gap.
 
 Qualtrim publishes no API. These routes were read off their web bundle, they
 carry no stability guarantee, and their terms restrict automated retrieval
-without written consent. The user knows; a consent request is at
-`docs/qualtrim-consent-request.md`.
+without written consent. The user is aware of this.
 
 Practically:
 

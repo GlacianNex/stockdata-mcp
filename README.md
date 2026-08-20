@@ -25,8 +25,8 @@ Qualtrim calls only on what is uniquely Qualtrim's.
 >
 > That consent is not transferable and this repository does not grant it. If
 > you want to run the Qualtrim backend, you need your own paid Qualtrim account
-> **and your own written permission from Qualtrim**, obtained yourself. There
-> is a request template in [`docs/qualtrim-consent-request.md`](docs/qualtrim-consent-request.md).
+> **and your own written permission from Qualtrim**, obtained yourself. Ask them
+> directly at support@qualtrim.com.
 >
 > Without that, run the server with `QUALTRIM_USERNAME`/`QUALTRIM_PASSWORD`
 > unset. The FMP tools work fine on their own and nothing here depends on
@@ -174,9 +174,8 @@ prior written consent, and separately prohibits reverse engineering the
 platform. Their enforcement lever is account termination, and their fees are
 non-refundable.
 
-Consent is obtainable — the prohibition is conditional on it. A draft request is
-in [`docs/qualtrim-consent-request.md`](docs/qualtrim-consent-request.md); send
-it to support@qualtrim.com and keep the reply.
+Consent is obtainable — the prohibition is conditional on it. Ask Qualtrim
+directly at support@qualtrim.com, and keep their reply.
 
 Defaults here are conservative: 1 request/sec, 2 concurrent max,
 browser-matching user agent, GET by default, no bulk enumeration. Keep it to
@@ -192,8 +191,6 @@ src/stockdata_mcp/
   util.py       throttling, response trimming, .env loading
 scripts/
   set-credentials.sh
-docs/
-  qualtrim-consent-request.md
 .claude/skills/stock-research/SKILL.md
 ```
 
