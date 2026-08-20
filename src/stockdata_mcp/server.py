@@ -12,6 +12,7 @@ Two backends:
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
@@ -21,6 +22,7 @@ from .util import as_text, load_env_file
 # Must run before the clients read their configuration out of the environment.
 _LOADED_ENV_KEYS = load_env_file()
 
+from . import cache, plans  # noqa: E402
 from .fmp import FMPClient, FMPError  # noqa: E402
 from .qualtrim import QualtrimClient, QualtrimError  # noqa: E402
 
@@ -35,6 +37,15 @@ mcp = MCPServer(
         "the subject. Qualtrim buys its raw data from FMP, so routing a plain "
         "financial number through it is a slower path to the same figure against a "
         "rate-limited private API. Call backend_status if unsure what is configured.\n\n"
+        "BUDGET. Responses are cached in a store shared by every client on this "
+        "machine, so a repeat call costs nothing upstream — past price bars never "
+        "expire, since a close that already happened cannot change. Re-running an "
+        "analysis is free; do not avoid it. Before a plan that touches many symbols "
+        "or many tools, call estimate_cost with the list of intended calls: the "
+        "tool-to-request ratio is not 1:1 (fmp_search is 2 requests, "
+        "fmp_price_target is 3, fmp_quote is one per symbol on a free key) and it "
+        "reports how many legs are already cached. usage_status gives spend today, "
+        "what remains, and the reset time.\n\n"
         "FMP FREE TIER. fmp_screener, fmp_reference, fmp_news, fmp_insider_trading "
         "and fmp_technical_indicator need a paid plan; everything else works free. "
         "Do not retry a plan error with different arguments — the plan is the "
@@ -860,6 +871,149 @@ if qualtrim.configured:
             )
         except QualtrimError as exc:
             return f"Error: {exc}"
+
+
+# =====================================================================
+# Budget: what a call will cost, and what is left
+# =====================================================================
+
+
+@mcp.tool()
+async def usage_status() -> str:
+    """Upstream requests spent today, what remains, and when the budget resets.
+
+    Counts requests that actually left this machine — cache hits are free and
+    are reported separately as `saved`. The count is shared by every client on
+    this machine (Claude Code and Claude Desktop use the same store and the
+    same API key), so it reflects total spend, not this session's.
+    """
+    fmp_usage = cache.store.usage("fmp")
+    qt_usage = cache.store.usage("qualtrim")
+    reset = cache.next_reset()
+    remaining = max(0, cache.FMP_DAILY_LIMIT - fmp_usage["sent"])
+
+    return _run(
+        {
+            "fmp": {
+                "sent_today": fmp_usage["sent"],
+                "daily_limit": cache.FMP_DAILY_LIMIT,
+                "remaining": remaining,
+                "served_from_cache": fmp_usage["saved"],
+                "resets_at": reset.isoformat(),
+                "hours_until_reset": round(
+                    (reset - datetime.now(timezone.utc)).total_seconds() / 3600, 1
+                ),
+            },
+            "qualtrim": {
+                "sent_today": qt_usage["sent"],
+                "served_from_cache": qt_usage["saved"],
+                "daily_limit": None,
+                "note": (
+                    "No published quota. The limit is behavioural: keep to "
+                    "interactive volumes and never iterate over a symbol list."
+                ),
+            },
+            "cache": cache.store.stats(),
+            "caveat": (
+                "This counts what this machine sent. If the same FMP key is used "
+                "elsewhere, the real remaining budget is lower."
+            ),
+        }
+    )
+
+
+@mcp.tool()
+async def estimate_cost(calls: list[dict[str, Any]]) -> str:
+    """Say what a set of tool calls will cost upstream before running them.
+
+    The tool-to-request ratio is not 1:1 — fmp_search issues two requests,
+    fmp_price_target three, and fmp_quote falls back to one per symbol on a
+    free key. Cached legs cost nothing. Use this before a multi-step analysis,
+    or whenever a plan touches many symbols.
+
+    Args:
+        calls: Tool calls to price, e.g.
+            [{"tool": "fmp_profile", "args": {"symbol": "AAPL"}},
+             {"tool": "fmp_quote", "args": {"symbols": "AAPL,MSFT,NVDA"}}]
+
+    Returns per-call worst-case requests, how many legs are already cached, and
+    the net spend against today's remaining budget.
+    """
+    if not isinstance(calls, list) or not calls:
+        return "Error: pass a non-empty list of {tool, args} objects."
+
+    breakdown: list[dict[str, Any]] = []
+    net_by_backend = {"fmp": 0, "qualtrim": 0}
+
+    for call in calls:
+        tool = (call or {}).get("tool", "")
+        args = (call or {}).get("args") or {}
+        backend = plans.backend_of(tool)
+        plan = plans.plan_for(tool, args)
+
+        if plan is None:
+            breakdown.append(
+                {"tool": tool, "backend": backend, "requests": 1, "cached": 0, "net": 1,
+                 "note": "not in the cost registry — assuming one request"}
+            )
+            net_by_backend[backend] += 1
+            continue
+
+        cached = 0
+        for endpoint, params in plan:
+            if cache.store.has_fresh(cache.make_key(backend, endpoint, params)):
+                cached += 1
+        net = len(plan) - cached
+        entry = {
+            "tool": tool,
+            "backend": backend,
+            "requests": len(plan),
+            "cached": cached,
+            "net": net,
+        }
+        if tool == "fmp_quote" and len(plan) > 1:
+            entry["note"] = (
+                "worst case: the batch route is paid, so a free key falls back to "
+                "one request per symbol. On a paid key this is 1."
+            )
+        breakdown.append(entry)
+        net_by_backend[backend] += net
+
+    sent = cache.store.usage("fmp")["sent"]
+    remaining = max(0, cache.FMP_DAILY_LIMIT - sent)
+
+    return _run(
+        {
+            "breakdown": breakdown,
+            "total_requests": sum(b["requests"] for b in breakdown),
+            "total_cached": sum(b["cached"] for b in breakdown),
+            "net_upstream": {k: v for k, v in net_by_backend.items() if v},
+            "fmp_budget": {
+                "remaining_now": remaining,
+                "remaining_after": max(0, remaining - net_by_backend["fmp"]),
+                "would_exceed": net_by_backend["fmp"] > remaining,
+            },
+        }
+    )
+
+
+@mcp.tool()
+async def cache_clear(
+    backend: Literal["all", "fmp", "qualtrim", "expired"] = "expired",
+) -> str:
+    """Drop cached responses. Use when data looks stale despite its TTL.
+
+    "expired" (the default) only removes entries already past their TTL and is
+    always safe. Clearing live entries means paying for those requests again —
+    note that past price bars never expire by design, because they cannot change.
+    """
+    if backend == "expired":
+        removed = cache.store.clear(expired_only=True)
+    elif backend == "all":
+        removed = cache.store.clear()
+    else:
+        removed = cache.store.clear(backend=backend)
+    return _run({"removed": removed, "remaining": cache.store.stats()})
 
 
 @mcp.tool()

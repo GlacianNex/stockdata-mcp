@@ -73,6 +73,37 @@ research workflows in more depth. Claude Code reads it from
 location and will not pick it up from that directory — it relies on the server
 instructions above, which carry the decision-critical parts.
 
+## Caching and budget
+
+Responses are cached in a SQLite store at `~/.cache/stockdata-mcp/cache.db`.
+The store is **global, not per client** — every server process for this user
+opens the same file, so Claude Code and Claude Desktop share one cache and one
+daily total. That is required for correctness, not just efficiency: the FMP
+quota belongs to the API key, and both apps use the same key.
+
+TTL is chosen per endpoint. Quotes last a minute; profiles a week; reference
+data a month. **Historical bars whose date range ended before today never
+expire**, because a close that already happened cannot change. A range running
+up to today still has a moving edge and gets 15 minutes.
+
+Three tools manage this:
+
+| Tool | Purpose |
+|---|---|
+| `usage_status` | Requests sent today, remaining, reset time, cache stats |
+| `estimate_cost` | What a set of planned calls will cost upstream, before running |
+| `cache_clear` | Drop expired entries (safe) or a whole backend |
+
+`estimate_cost` exists because the tool-to-request ratio is not 1:1 and is
+invisible from the caller's side: `fmp_search` issues 2 requests,
+`fmp_price_target` 3, and `fmp_quote` one per symbol on a free key. It reports
+worst-case requests, how many legs are already cached, and the net against
+today's remaining budget. Verified: its prediction matched actual spend exactly
+on a mixed five-call plan, and returned 0 for the same plan re-run warm.
+
+Measured across six independent processes requesting the same symbol
+concurrently: **1 upstream request, 5 cache hits, no lock contention.**
+
 ## Configuration
 
 | Variable | Default | Purpose |

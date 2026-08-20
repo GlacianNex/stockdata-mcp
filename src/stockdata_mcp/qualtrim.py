@@ -25,6 +25,7 @@ from typing import Any
 
 import httpx
 
+from . import cache
 from .util import Throttle, env_flag
 
 BASE_URL = os.environ.get("QUALTRIM_BASE_URL", "https://www.qualtrim.com")
@@ -182,6 +183,15 @@ class QualtrimClient:
             if isinstance(value, bool):
                 clean[key] = str(value).lower()
 
+        # Reads may be served from cache; writes always go upstream.
+        cacheable = method.upper() == "GET"
+        key = cache.make_key("qualtrim", path, clean)
+        if cacheable:
+            hit, payload = cache.store.get(key)
+            if hit:
+                cache.store.record("qualtrim", saved=1)
+                return payload
+
         client = await self._http()
 
         for attempt in range(2):
@@ -224,12 +234,19 @@ class QualtrimClient:
                     f"{response.text[:300]}"
                 )
 
+            cache.store.record("qualtrim", sent=1)
+
             if not response.content:
                 return {"ok": True}
             try:
-                return response.json()
+                result = response.json()
             except ValueError:
                 return {"raw": response.text[:2000]}
+
+            if cacheable:
+                cache.store.put(key, "qualtrim", path, result,
+                                cache.ttl_for("qualtrim", path, clean))
+            return result
 
         raise QualtrimError(f"Qualtrim request to '{path}' failed after re-authenticating.")
 

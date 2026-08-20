@@ -91,6 +91,9 @@ gap.
 `qualtrim_portfolio_dividends`, `qualtrim_watchlists`, `qualtrim_watchlist`,
 `qualtrim_dip_finder`, `qualtrim_watchlist_valuation_ranges`
 
+**Budget and cache**
+`usage_status`, `estimate_cost`, `cache_clear`
+
 **Qualtrim — escape hatch and writes**
 `qualtrim_request` (GET only), `qualtrim_add_watchlist_stock`,
 `qualtrim_add_portfolio_holding`
@@ -160,6 +163,29 @@ in a portfolio, switch to FMP rather than looping Qualtrim.
 
 ## Limits and rate discipline
 
+**Check the budget before spending it.** `usage_status` reports requests sent
+today, what remains, and when it resets. `estimate_cost` prices a set of planned
+calls before any of them run — pass the list of `{tool, args}` you intend to
+make. Use it before any plan touching several symbols or several tools, because
+the tool-to-request ratio is not 1:1 and is not visible from the tool signature:
+
+- `fmp_search` → 2 requests
+- `fmp_price_target` → 3 requests
+- `fmp_quote` → 1 per symbol on a free key (the batch route is paid)
+- everything else → 1
+
+**Cached calls are free.** Responses are cached in a store shared by every
+client on this machine, so a repeat call costs zero upstream requests.
+**Re-running an analysis is free — do not avoid repeating work to save budget.**
+Historical price bars whose range ended before today never expire, because a
+close that already happened cannot change. Quotes last a minute, profiles a
+week, reference data a month.
+
+This changes the right instinct: don't ration re-reads, ration *new* reads.
+Fetching the same statement twice in a conversation is free; fetching fifty
+symbols you don't need is not. If data looks wrong rather than stale, `cache_clear`
+with the default `expired` argument is always safe.
+
 **FMP: roughly 250 requests/day on the free key, shared across every tool.**
 
 - Pass `limit`. `limit=5` answers most questions.
@@ -227,6 +253,8 @@ licensed advisor.
 | Qualtrim 403 | Subscription tier doesn't cover it | Don't retry |
 | `qualtrim_dcf` empty | No DCF saved for that symbol in the account | Not a failure. Say so, offer `fmp_dcf` |
 | Truncation note in a payload | Response exceeded the size cap | Narrow the request — fewer periods, a date range, a lower `limit` |
+| Data looks stale | Served from cache within its TTL | `cache_clear("expired")` is safe; clearing live entries means paying again |
+| `estimate_cost` says `would_exceed` | The plan overruns today's budget | Trim the plan or say so before running it |
 | `qualtrim_*` tools absent entirely | Credentials not configured | `backend_status` confirms; FMP is unaffected |
 
 Known drift: Qualtrim's deployed backend already differs from the bundle these

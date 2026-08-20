@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 
+from . import cache
 from .util import Throttle
 
 BASE_URL = os.environ.get("FMP_BASE_URL", "https://financialmodelingprep.com/stable")
@@ -72,11 +73,18 @@ class FMPClient:
         for key, value in list(query.items()):
             if isinstance(value, bool):
                 query[key] = str(value).lower()
+        key = cache.make_key("fmp", endpoint, query)
+        hit, payload = cache.store.get(key)
+        if hit:
+            cache.store.record("fmp", saved=1)
+            return payload
+
         query["apikey"] = self._api_key
 
         client = await self._http()
         async with self._throttle:
             response = await client.get("/" + endpoint.lstrip("/"), params=query)
+        cache.store.record("fmp", sent=1)
 
         if response.status_code == 401:
             raise FMPError("FMP rejected the API key (401). Check FMP_API_KEY.")
@@ -104,4 +112,7 @@ class FMPClient:
         # FMP signals some failures with a 200 and an error object.
         if isinstance(payload, dict) and "Error Message" in payload:
             raise FMPError(f"FMP error for '{endpoint}': {payload['Error Message']}")
+
+        cache.store.put(key, "fmp", endpoint, payload,
+                        cache.ttl_for("fmp", endpoint, query))
         return payload
