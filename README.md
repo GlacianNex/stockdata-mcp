@@ -13,6 +13,30 @@ Qualtrim calls only on what is uniquely Qualtrim's.
 
 **52 tools** — 30 FMP, 22 Qualtrim.
 
+> ### Before you enable the Qualtrim backend
+>
+> The FMP half of this server is ordinary: a documented public API, a key you
+> sign up for, use it however you like.
+>
+> The Qualtrim half is not. Qualtrim publishes no API — those routes were read
+> off their shipped JavaScript, and their Terms of Service prohibit both
+> reverse engineering the platform and using automated means to retrieve data
+> from it *without prior written consent*.
+>
+> That consent is not transferable and this repository does not grant it. If
+> you want to run the Qualtrim backend, you need your own paid Qualtrim account
+> **and your own written permission from Qualtrim**, obtained yourself. There
+> is a request template in [`docs/qualtrim-consent-request.md`](docs/qualtrim-consent-request.md).
+>
+> Without that, run the server with `QUALTRIM_USERNAME`/`QUALTRIM_PASSWORD`
+> unset. The FMP tools work fine on their own and nothing here depends on
+> Qualtrim.
+>
+> The code is published as a reference for how such a client is structured, not
+> as an invitation to point it at someone else's service. Qualtrim's stated
+> remedy for violations is account termination, and their fees are
+> non-refundable.
+
 ## Install
 
 ```bash
