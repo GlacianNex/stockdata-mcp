@@ -3,6 +3,8 @@ name = "stockdata-mcp"
 version = "0.1.0"
 description = "MCP server exposing stock research data from Financial Modeling Prep, with an optional Qualtrim backend for Qualtrim's own derived analysis"
 readme = "README.md"
+license = "MIT"
+authors = [{ name = "Igor Chernyy" }]
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=2.0.0",
@@ -11,6 +13,13 @@ dependencies = [
 
 [project.scripts]
 stockdata-mcp = "stockdata_mcp.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.24"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
 
 [build-system]
 requires = ["hatchling"]

@@ -165,9 +165,26 @@ QUALTRIM_PLANS: dict[str, Callable[[dict], Plan]] = {
     "qualtrim_watchlist": lambda a: [
         (f"/api/watchlists/{a.get('watchlist_id')}",
          _clean(withQuotes=a.get("with_quotes", True)))],
-    # chart and compare are POSTs; counted but never cache-checked here
+    "qualtrim_portfolio_look_through_earnings": lambda a: [
+        (f"/api/portfolios/{a.get('portfolio_id')}/look-through-earnings", {})],
+    "qualtrim_portfolio_ai_analysis": lambda a: [
+        (f"/api/portfolios/{a.get('portfolio_id')}/ai-analysis", {})],
+    "qualtrim_portfolio_dividends": lambda a: [("/api/quotes/dividends", {})],
+    "qualtrim_dip_finder": lambda a: [
+        (f"/api/watchlists/{a.get('watchlist_id')}/dip-finder-sma",
+         _clean(period=a.get("sma_period"))) if a.get("sma_period")
+        else (f"/api/watchlists/{a.get('watchlist_id')}/dip-finder", {})],
+    "qualtrim_watchlist_valuation_ranges": lambda a: [
+        (f"/api/watchlists/{a.get('watchlist_id')}/stocks/{_sym(a)}/valuation-ranges", {})],
+    # POSTs: counted, but never cache-checked because writes/queries by body
+    # are not cached.
     "qualtrim_chart": lambda a: [(f"/api/insights/{_sym(a)}/chart", {})],
     "qualtrim_compare": lambda a: [("/api/compare/chart", {})],
+    "qualtrim_available_kpis": lambda a: [("/api/compare/kpi-metrics", {})],
+    "qualtrim_add_watchlist_stock": lambda a: [
+        (f"/api/watchlists/{a.get('watchlist_id')}/stock", {})],
+    "qualtrim_add_portfolio_holding": lambda a: [
+        (f"/api/portfolios/{a.get('portfolio_id')}/holdings", {})],
 }
 
 PLANS: dict[str, Callable[[dict], Plan]] = {**FMP_PLANS, **QUALTRIM_PLANS}

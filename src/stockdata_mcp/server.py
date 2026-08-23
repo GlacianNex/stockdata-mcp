@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
+from mcp.types import ToolAnnotations
 
 from .util import as_text, load_env_file
 
@@ -72,6 +73,52 @@ mcp = MCPServer(
 fmp = FMPClient()
 qualtrim = QualtrimClient()
 
+
+# Behaviour hints, declared on every tool. Hosts use these to warn before
+# invoking, and directories reject tools that leave any of the four unset.
+#
+#   read_only   - does not modify anything
+#   destructive - may remove or overwrite existing state
+#   idempotent  - repeating the call leaves the same state
+#   open_world  - talks to something outside this machine
+#
+# The values must match what the handler actually does, not what would look
+# best; a wrong hint is worse than a missing one.
+
+
+def _annotate(read_only: bool, destructive: bool, idempotent: bool, open_world: bool):
+    return mcp.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=read_only,
+            destructive_hint=destructive,
+            idempotent_hint=idempotent,
+            open_world_hint=open_world,
+        )
+    )
+
+
+def remote_read():
+    """Fetches from FMP or Qualtrim. Changes nothing; safe to repeat."""
+    return _annotate(True, False, True, True)
+
+
+def local_read():
+    """Reads local state only — cache, counters, configuration."""
+    return _annotate(True, False, True, False)
+
+
+def remote_write():
+    """Modifies the user's Qualtrim account. Not idempotent: calling twice
+    can add a second holding rather than leaving one."""
+    return _annotate(False, False, False, True)
+
+
+def local_destructive():
+    """Deletes cached data. Destructive but idempotent — clearing twice
+    leaves the same empty state."""
+    return _annotate(False, True, True, False)
+
+
 Period = Literal["annual", "quarter"]
 
 
@@ -84,7 +131,7 @@ def _run(coro_result: Any) -> str:
 # =====================================================================
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_search(query: str, limit: int = 10, exchange: str | None = None) -> str:
     """Find a ticker symbol by symbol fragment or company name.
 
@@ -111,7 +158,7 @@ async def fmp_search(query: str, limit: int = 10, exchange: str | None = None) -
     return _run(merged[:limit])
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_profile(symbol: str) -> str:
     """Company profile: sector, industry, market cap, description, exchange, CEO."""
     try:
@@ -120,7 +167,7 @@ async def fmp_profile(symbol: str) -> str:
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_quote(symbols: str, short: bool = False) -> str:
     """Current quote for one or more symbols.
 
@@ -160,7 +207,7 @@ async def fmp_quote(symbols: str, short: bool = False) -> str:
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_peers(symbol: str) -> str:
     """Comparable companies for a symbol, as identified by FMP."""
     try:
@@ -174,7 +221,7 @@ async def fmp_peers(symbol: str) -> str:
 # =====================================================================
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_income_statement(symbol: str, period: Period = "annual", limit: int = 5) -> str:
     """Income statements. Use limit to control how many periods come back."""
     try:
@@ -183,7 +230,7 @@ async def fmp_income_statement(symbol: str, period: Period = "annual", limit: in
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_balance_sheet(symbol: str, period: Period = "annual", limit: int = 5) -> str:
     """Balance sheet statements."""
     try:
@@ -194,7 +241,7 @@ async def fmp_balance_sheet(symbol: str, period: Period = "annual", limit: int =
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_cash_flow(symbol: str, period: Period = "annual", limit: int = 5) -> str:
     """Cash flow statements."""
     try:
@@ -205,7 +252,7 @@ async def fmp_cash_flow(symbol: str, period: Period = "annual", limit: int = 5) 
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_key_metrics(
     symbol: str, period: Period = "annual", limit: int = 5, ttm: bool = False
 ) -> str:
@@ -222,7 +269,7 @@ async def fmp_key_metrics(
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_ratios(
     symbol: str, period: Period = "annual", limit: int = 5, ttm: bool = False
 ) -> str:
@@ -235,7 +282,7 @@ async def fmp_ratios(
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_financial_growth(symbol: str, period: Period = "annual", limit: int = 5) -> str:
     """Period-over-period growth rates across the three statements."""
     try:
@@ -244,7 +291,7 @@ async def fmp_financial_growth(symbol: str, period: Period = "annual", limit: in
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_financial_scores(symbol: str) -> str:
     """Altman Z-score and Piotroski F-score for a symbol."""
     try:
@@ -253,7 +300,7 @@ async def fmp_financial_scores(symbol: str) -> str:
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_revenue_segmentation(
     symbol: str, by: Literal["product", "geographic"] = "product"
 ) -> str:
@@ -267,7 +314,7 @@ async def fmp_revenue_segmentation(
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_enterprise_values(symbol: str, period: Period = "annual", limit: int = 5) -> str:
     """Enterprise value, market cap, and net debt over time."""
     try:
@@ -281,7 +328,7 @@ async def fmp_enterprise_values(symbol: str, period: Period = "annual", limit: i
 # =====================================================================
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_analyst_estimates(symbol: str, period: Period = "annual", limit: int = 10) -> str:
     """Forward analyst estimates for revenue, EPS, EBITDA and net income."""
     try:
@@ -292,7 +339,7 @@ async def fmp_analyst_estimates(symbol: str, period: Period = "annual", limit: i
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_price_target(symbol: str) -> str:
     """Analyst price-target summary and consensus, plus the current rating snapshot."""
     try:
@@ -307,7 +354,7 @@ async def fmp_price_target(symbol: str) -> str:
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_grades(symbol: str, historical: bool = False) -> str:
     """Analyst upgrades and downgrades, or the consensus grade distribution."""
     try:
@@ -317,7 +364,7 @@ async def fmp_grades(symbol: str, historical: bool = False) -> str:
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_dcf(symbol: str, levered: bool = False) -> str:
     """FMP's discounted cash flow valuation for a symbol.
 
@@ -331,7 +378,7 @@ async def fmp_dcf(symbol: str, levered: bool = False) -> str:
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_dividends(symbol: str, limit: int = 20) -> str:
     """Dividend history for a symbol: declaration, record, payment dates and amounts."""
     try:
@@ -340,7 +387,7 @@ async def fmp_dividends(symbol: str, limit: int = 20) -> str:
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_earnings(symbol: str, limit: int = 12) -> str:
     """Earnings history and upcoming dates: actual vs estimated EPS and revenue."""
     try:
@@ -349,7 +396,7 @@ async def fmp_earnings(symbol: str, limit: int = 12) -> str:
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_earnings_calendar(from_date: str, to_date: str) -> str:
     """Market-wide earnings calendar over a date range (YYYY-MM-DD)."""
     try:
@@ -363,7 +410,7 @@ async def fmp_earnings_calendar(from_date: str, to_date: str) -> str:
 # =====================================================================
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_historical_prices(
     symbol: str,
     from_date: str | None = None,
@@ -393,7 +440,7 @@ async def fmp_historical_prices(
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_technical_indicator(
     symbol: str,
     indicator: Literal["sma", "ema", "wma", "dema", "tema", "rsi", "standarddeviation", "williams", "adx"] = "sma",
@@ -417,7 +464,7 @@ async def fmp_technical_indicator(
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_screener(
     market_cap_more_than: float | None = None,
     market_cap_lower_than: float | None = None,
@@ -471,7 +518,7 @@ async def fmp_screener(
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_reference(
     kind: Literal["sectors", "industries", "exchanges", "countries", "sp500", "nasdaq", "dowjones"],
 ) -> str:
@@ -491,7 +538,7 @@ async def fmp_reference(
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_market_movers(kind: Literal["gainers", "losers", "actives"] = "actives") -> str:
     """Today's biggest gainers, biggest losers, or most actively traded names."""
     endpoints = {"gainers": "biggest-gainers", "losers": "biggest-losers", "actives": "most-actives"}
@@ -501,7 +548,7 @@ async def fmp_market_movers(kind: Literal["gainers", "losers", "actives"] = "act
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_sector_performance(date: str | None = None, pe: bool = False) -> str:
     """Sector performance, or sector P/E ratios, as of a date (YYYY-MM-DD)."""
     endpoint = "sector-pe-snapshot" if pe else "sector-performance-snapshot"
@@ -511,7 +558,7 @@ async def fmp_sector_performance(date: str | None = None, pe: bool = False) -> s
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_insider_trading(symbol: str, limit: int = 50, statistics: bool = False) -> str:
     """Insider transactions for a symbol, or aggregate insider buy/sell statistics."""
     try:
@@ -522,7 +569,7 @@ async def fmp_insider_trading(symbol: str, limit: int = 50, statistics: bool = F
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_news(symbols: str, limit: int = 20) -> str:
     """Recent news articles for one or more comma-separated symbols."""
     try:
@@ -531,7 +578,7 @@ async def fmp_news(symbols: str, limit: int = 20) -> str:
         return f"Error: {exc}"
 
 
-@mcp.tool()
+@remote_read()
 async def fmp_request(endpoint: str, params: dict[str, Any] | None = None) -> str:
     """Call any FMP stable endpoint directly — an escape hatch for the ~250
     endpoints without a dedicated tool here (ETF holdings, 13F, senate trades,
@@ -577,7 +624,7 @@ QualtrimChart = Literal[
 
 if qualtrim.configured:
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_overview(symbol: str) -> str:
         """Qualtrim's dashboard overview for a symbol: their headline metrics,
         valuation summary and quality signals, as shown on the stock page.
@@ -594,7 +641,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_profile(symbol: str) -> str:
         """Qualtrim's company profile record for a symbol."""
         try:
@@ -602,7 +649,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_quote(symbol: str, after_market: bool = False) -> str:
         """Qualtrim's live quote for a symbol, optionally the after-hours print."""
         path = (
@@ -615,7 +662,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_dcf(symbol: str) -> str:
         """Qualtrim's DCF calculator output — their fair-value model and its inputs.
 
@@ -634,7 +681,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_kpi_charts(symbol: str, range: QualtrimRange = "quarter") -> str:
         """Qualtrim's curated KPI charts for a symbol — the company-specific
         operating metrics they track beyond the standard financials."""
@@ -645,7 +692,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_chart(
         symbol: str, chart_type: QualtrimChart = "revenue", range: QualtrimRange = "quarter"
     ) -> str:
@@ -665,7 +712,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_ai_analysis(symbol: str) -> str:
         """Qualtrim's AI-written analysis of a symbol."""
         try:
@@ -673,7 +720,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_analyst_estimates(symbol: str, period: Period = "annual") -> str:
         """Analyst estimates as Qualtrim presents them."""
         try:
@@ -683,7 +730,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_compare(
         symbols: str,
         metrics: str,
@@ -711,7 +758,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_available_kpis(symbols: str) -> str:
         """List the KPI metric keys Qualtrim has for these symbols.
 
@@ -725,7 +772,7 @@ if qualtrim.configured:
 
     # -- your own account: portfolios and watchlists ----------------------
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_portfolios() -> str:
         """List your Qualtrim portfolios, with their ids."""
         try:
@@ -733,7 +780,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_portfolio(portfolio_id: str) -> str:
         """One portfolio in full, including its holdings."""
         try:
@@ -741,7 +788,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_portfolio_look_through_earnings(portfolio_id: str) -> str:
         """Look-through earnings for a portfolio — your proportional share of the
         underlying companies' earnings."""
@@ -750,7 +797,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_portfolio_ai_analysis(portfolio_id: str) -> str:
         """Qualtrim's AI analysis of a portfolio: diversification and concentration."""
         try:
@@ -758,7 +805,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_portfolio_dividends() -> str:
         """Projected dividend income across your portfolios."""
         try:
@@ -766,7 +813,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_watchlists() -> str:
         """List your Qualtrim watchlists, with their ids."""
         try:
@@ -774,7 +821,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_watchlist(watchlist_id: str, with_quotes: bool = True) -> str:
         """One watchlist and its symbols, optionally with live quotes attached."""
         try:
@@ -784,7 +831,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_dip_finder(watchlist_id: str, sma_period: int | None = None) -> str:
         """Qualtrim's dip finder over a watchlist — names trading below their norms.
 
@@ -802,7 +849,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_watchlist_valuation_ranges(watchlist_id: str, symbol: str) -> str:
         """Qualtrim's valuation ranges for one symbol in a watchlist."""
         try:
@@ -814,7 +861,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_read()
     async def qualtrim_request(path: str, params: dict[str, Any] | None = None) -> str:
         """Call any Qualtrim API route directly (GET only) — an escape hatch for
         routes without a dedicated tool.
@@ -832,7 +879,7 @@ if qualtrim.configured:
 
     # -- writes: off unless QUALTRIM_ENABLE_WRITES is set -----------------
 
-    @mcp.tool()
+    @remote_write()
     async def qualtrim_add_watchlist_stock(watchlist_id: str, symbol: str) -> str:
         """Add a symbol to one of your watchlists.
 
@@ -849,7 +896,7 @@ if qualtrim.configured:
         except QualtrimError as exc:
             return f"Error: {exc}"
 
-    @mcp.tool()
+    @remote_write()
     async def qualtrim_add_portfolio_holding(
         portfolio_id: str, symbol: str, shares: float, average_price: float
     ) -> str:
@@ -878,7 +925,7 @@ if qualtrim.configured:
 # =====================================================================
 
 
-@mcp.tool()
+@local_read()
 async def usage_status() -> str:
     """Upstream requests spent today, what remains, and when the budget resets.
 
@@ -922,7 +969,7 @@ async def usage_status() -> str:
     )
 
 
-@mcp.tool()
+@local_read()
 async def estimate_cost(calls: list[dict[str, Any]]) -> str:
     """Say what a set of tool calls will cost upstream before running them.
 
@@ -997,7 +1044,7 @@ async def estimate_cost(calls: list[dict[str, Any]]) -> str:
     )
 
 
-@mcp.tool()
+@local_destructive()
 async def cache_clear(
     backend: Literal["all", "fmp", "qualtrim", "expired"] = "expired",
 ) -> str:
@@ -1016,7 +1063,7 @@ async def cache_clear(
     return _run({"removed": removed, "remaining": cache.store.stats()})
 
 
-@mcp.tool()
+@local_read()
 async def backend_status() -> str:
     """Report which backends are configured and how this server is set up."""
     return _run(

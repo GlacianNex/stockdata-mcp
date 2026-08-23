@@ -221,6 +221,31 @@ Defaults here are conservative: 1 request/sec, 2 concurrent max,
 browser-matching user agent, GET by default, no bulk enumeration. Keep it to
 interactive research volumes.
 
+## Development
+
+```bash
+uv sync            # includes the dev group
+uv run pytest -q   # 126 tests, no network, no API quota spent
+```
+
+Tests run against a mocked transport and a throwaway cache, so the suite
+exercises every declared tool without spending an upstream request or touching
+the Qualtrim account. Notable coverage:
+
+- Every tool is invoked with realistic arguments; a tool added without a test
+  entry fails the suite.
+- Every tool declares all four behaviour hints as booleans, and the values are
+  asserted against actual behaviour (writes are not marked read-only,
+  `cache_clear` is destructive but idempotent, local tools are not open-world).
+- The write guard holds while `QUALTRIM_ENABLE_WRITES` is unset.
+- Cache semantics: closed date ranges never expire, open-ended ones do, repeat
+  calls send nothing, and POSTs are never served from cache.
+- **Registry drift.** `estimate_cost` reads a request plan that lives apart
+  from the handlers, so it can silently fall out of step. Each tool is run for
+  real, then priced — if the plan built a different endpoint or params, the
+  cache keys differ and the test fails. This caught two genuine gaps while
+  being written.
+
 ## Layout
 
 ```
@@ -228,10 +253,14 @@ src/stockdata_mcp/
   server.py     tool definitions for both backends
   fmp.py        FMP stable-API client
   qualtrim.py   Qualtrim cookie-session client
+  cache.py      shared response cache and usage accounting
+  plans.py      per-tool request plans, for cost preflight
   util.py       throttling, response trimming, .env loading
+tests/          pytest suite, fully mocked
 scripts/
   set-credentials.sh
 .claude/skills/stock-research/SKILL.md
+LICENSE         MIT
 ```
 
 ## Not investment advice
