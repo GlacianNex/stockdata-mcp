@@ -1,5 +1,7 @@
 # stockdata-mcp
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/glaciannex-stockdata-mcp-1kqwur)](https://m8ven.ai/mcp/glaciannex-stockdata-mcp-1kqwur)
+
 An MCP server for stock research. Two backends, one tool surface.
 
 | | |
