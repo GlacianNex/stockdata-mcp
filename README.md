@@ -1,19 +1,39 @@
-# stockdata-mcp
+# FMP + Qualtrim MCP Server
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/glaciannex-stockdata-mcp-1kqwur)](https://m8ven.ai/mcp/glaciannex-stockdata-mcp-1kqwur)
 
-An MCP server for stock research. Two backends, one tool surface.
+An MCP server for stock research, backed by
+**[Financial Modeling Prep](https://site.financialmodelingprep.com/)** for market
+and fundamentals data, with **optional** enrichment from
+**[Qualtrim](https://www.qualtrim.com/)**.
 
-| | |
-|---|---|
-| **FMP** (`fmp_*`) | Raw data — statements, quotes, ratios, estimates, prices, dividends. Documented public API. Always on. |
-| **Qualtrim** (`qualtrim_*`) | Only what Qualtrim derives on top of FMP — their DCF, curated KPI charts, AI commentary, dip finder, plus your own portfolios and watchlists. Optional. |
+| Backend | Provides | Required? |
+|---|---|---|
+| **[Financial Modeling Prep](https://site.financialmodelingprep.com/developer/docs)** (`fmp_*`) | Statements, quotes, ratios, estimates, prices, dividends, screening | **Yes** — needs a free or paid API key |
+| **[Qualtrim](https://www.qualtrim.com/)** (`qualtrim_*`) | Their own DCF, curated KPI charts, AI commentary, dip finder, and your portfolios and watchlists | **No** — entirely optional |
+
+## Qualtrim is optional
+
+**The server is fully functional with Financial Modeling Prep alone.** If you
+set no Qualtrim credentials, the 22 `qualtrim_*` tools are simply not
+registered and the 33 remaining tools work normally. Nothing degrades, and no
+feature depends on Qualtrim being present.
+
+Only enable it if you have a paid Qualtrim subscription **and** your own
+written permission from Qualtrim to access it programmatically — see
+[Qualtrim and their Terms of Service](#qualtrim-and-their-terms-of-service)
+below. Without both, leave it off.
+
+Note that Qualtrim is itself a Financial Modeling Prep customer: it licenses
+the same underlying data and adds a layer on top. So every raw financial figure
+is available from FMP directly, and this server deliberately routes raw data
+through FMP even when Qualtrim is configured.
 
 The split is deliberate. Qualtrim is an FMP customer: it buys the raw data and
 adds a layer. So this server goes to FMP directly for anything raw, and spends
 Qualtrim calls only on what is uniquely Qualtrim's.
 
-**52 tools** — 30 FMP, 22 Qualtrim.
+**55 tools** — 29 Financial Modeling Prep, 22 Qualtrim, and 4 local (budget, cache and status). Without Qualtrim credentials you get 33.
 
 > ### Before you enable the Qualtrim backend
 >
@@ -77,7 +97,7 @@ instructions above, which carry the decision-critical parts.
 
 ## Caching and budget
 
-Responses are cached in a SQLite store at `~/.cache/stockdata-mcp/cache.db`.
+Responses are cached in a SQLite store at `~/.cache/fmp-qualtrim-mcp/cache.db`.
 The store is **global, not per client** — every server process for this user
 opens the same file, so Claude Code and Claude Desktop share one cache and one
 daily total. That is required for correctness, not just efficiency: the FMP
@@ -116,7 +136,7 @@ concurrently: **1 upstream request, 5 cache hits, no lock contention.**
 | `QUALTRIM_MIN_INTERVAL` | `1.0` | Minimum seconds between Qualtrim requests |
 | `FMP_MIN_INTERVAL` | `0.1` | Minimum seconds between FMP requests |
 | `MAX_RESPONSE_CHARS` | `50000` | Trim oversized tool payloads |
-| `STOCKDATA_ENV_FILE` | `./.env` | Alternate path to the env file |
+| `FMP_QUALTRIM_ENV_FILE` | `./.env` | Alternate path to the env file |
 
 ## FMP tools
 
@@ -184,7 +204,7 @@ authorises normal requests. The bundle's token path is exercised only by its
 refresh call.
 
 This client keeps a cookie jar, caches the session at
-`~/.cache/stockdata-mcp/qualtrim-session.json` (`0600`), and logs in again
+`~/.cache/fmp-qualtrim-mcp/qualtrim-session.json` (`0600`), and logs in again
 automatically on a 401.
 
 ### Known drift
@@ -264,6 +284,17 @@ scripts/
 .claude/skills/stock-research/SKILL.md
 LICENSE         MIT
 ```
+
+## Data sources
+
+- **[Financial Modeling Prep](https://site.financialmodelingprep.com/)** — market
+  data, financial statements, estimates and screening.
+  [API docs](https://site.financialmodelingprep.com/developer/docs) ·
+  [Pricing](https://site.financialmodelingprep.com/pricing-plans)
+- **[Qualtrim](https://www.qualtrim.com/)** — optional. Derived analysis and
+  personal portfolio tracking, built on FMP data.
+
+Neither project is affiliated with this one.
 
 ## Not investment advice
 

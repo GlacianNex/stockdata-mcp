@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from stockdata_mcp import cache
+from fmp_qualtrim_mcp import cache
 
 
 def test_closed_date_range_never_expires():

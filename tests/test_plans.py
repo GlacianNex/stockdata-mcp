@@ -12,8 +12,8 @@ import json
 
 import pytest
 
-from stockdata_mcp import plans
-from stockdata_mcp.server import mcp
+from fmp_qualtrim_mcp import plans
+from fmp_qualtrim_mcp.server import mcp
 
 from tests.test_tools import ARGS
 
@@ -79,7 +79,7 @@ async def test_plan_matches_what_the_tool_actually_requests(server, name):
 
 
 async def test_estimate_flags_a_plan_that_would_exceed_the_budget(server, monkeypatch):
-    from stockdata_mcp import cache
+    from fmp_qualtrim_mcp import cache
 
     monkeypatch.setattr(cache, "FMP_DAILY_LIMIT", 1)
     est = json.loads(await server.estimate_cost([

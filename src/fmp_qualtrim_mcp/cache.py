@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import threading
 import time
@@ -29,10 +30,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-_DEFAULT_DB = Path.home() / ".cache" / "stockdata-mcp" / "cache.db"
-DB_PATH = Path(os.environ.get("STOCKDATA_CACHE_DB", str(_DEFAULT_DB))).expanduser()
+_CACHE_HOME = Path.home() / ".cache" / "fmp-qualtrim-mcp"
+_LEGACY_HOME = Path.home() / ".cache" / "stockdata-mcp"
+_DEFAULT_DB = _CACHE_HOME / "cache.db"
+DB_PATH = Path(os.environ.get("FMP_QUALTRIM_CACHE_DB", str(_DEFAULT_DB))).expanduser()
 
-CACHE_ENABLED = os.environ.get("STOCKDATA_CACHE", "true").strip().lower() not in {
+CACHE_ENABLED = os.environ.get("FMP_QUALTRIM_CACHE", "true").strip().lower() not in {
     "0", "false", "no", "off",
 }
 
@@ -165,10 +168,32 @@ def make_key(backend: str, endpoint: str, params: dict[str, Any]) -> str:
     )
 
 
+def _migrate_legacy_cache(path: Path) -> None:
+    """Carry a pre-rename cache over, once.
+
+    The old location was ~/.cache/stockdata-mcp. Its contents are still valid —
+    notably the historical bars, which never expire — so move rather than
+    orphan them. Only runs when the new database does not yet exist.
+    """
+    if path.exists() or path != _DEFAULT_DB:
+        return
+    legacy = _LEGACY_HOME / "cache.db"
+    if not legacy.exists():
+        return
+    try:
+        for suffix in ("", "-wal", "-shm"):
+            src = legacy.with_name(legacy.name + suffix)
+            if src.exists():
+                shutil.copy2(src, path.with_name(path.name + suffix))
+    except OSError:
+        pass  # A failed migration just means a cold cache, not a broken one.
+
+
 class Store:
     def __init__(self, path: Path = DB_PATH) -> None:
         self._lock = threading.Lock()
         path.parent.mkdir(parents=True, exist_ok=True)
+        _migrate_legacy_cache(path)
         self._db = sqlite3.connect(str(path), check_same_thread=False, timeout=15.0)
         # WAL lets other server processes read while one writes; busy_timeout
         # makes a concurrent writer wait its turn instead of raising "locked".

@@ -79,7 +79,7 @@ def load_env_file(path: "Path | None" = None) -> list[str]:
     the keys that were loaded — never the values.
     """
     if path is None:
-        env_override = os.environ.get("STOCKDATA_ENV_FILE")
+        env_override = os.environ.get("FMP_QUALTRIM_ENV_FILE")
         path = Path(env_override) if env_override else Path(__file__).resolve().parents[2] / ".env"
 
     try:

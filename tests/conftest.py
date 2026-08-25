@@ -11,11 +11,11 @@ import os
 import tempfile
 from pathlib import Path
 
-# Must be set before stockdata_mcp is imported: the cache opens its database
+# Must be set before fmp_qualtrim_mcp is imported: the cache opens its database
 # and reads its limits at import time.
 _TMP = Path(tempfile.mkdtemp(prefix="stockdata-tests-"))
-os.environ["STOCKDATA_CACHE_DB"] = str(_TMP / "cache.db")
-os.environ["STOCKDATA_ENV_FILE"] = str(_TMP / "absent.env")  # never load the real .env
+os.environ["FMP_QUALTRIM_CACHE_DB"] = str(_TMP / "cache.db")
+os.environ["FMP_QUALTRIM_ENV_FILE"] = str(_TMP / "absent.env")  # never load the real .env
 os.environ.setdefault("FMP_API_KEY", "test-key")
 os.environ.setdefault("QUALTRIM_USERNAME", "test@example.com")
 os.environ.setdefault("QUALTRIM_PASSWORD", "test-password")
@@ -67,8 +67,8 @@ def recorder() -> Recorder:
 @pytest.fixture
 async def server(recorder: Recorder):
     """The real server module, with both clients wired to a mock transport."""
-    from stockdata_mcp import cache
-    from stockdata_mcp import server as S
+    from fmp_qualtrim_mcp import cache
+    from fmp_qualtrim_mcp import server as S
 
     def handle(request: httpx.Request) -> httpx.Response:
         recorder.requests.append(request)

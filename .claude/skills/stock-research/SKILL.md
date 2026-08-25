@@ -10,9 +10,15 @@ what, how much you may call, what must not be touched, and how failures read.
 
 ## What it is
 
-An MCP server exposing **52 tools** over two backends.
+An MCP server exposing **55 tools** over two backends: **Financial Modeling
+Prep** (required) and **Qualtrim** (optional).
 
-| | FMP (`fmp_*`, 30 tools) | Qualtrim (`qualtrim_*`, 22 tools) |
+Qualtrim is optional and often absent. When its credentials are not set, the 22
+`qualtrim_*` tools are not registered at all and the other 33 work normally —
+so never tell the user a question cannot be answered because Qualtrim is
+missing. Answer it from FMP, which holds the raw data either way.
+
+| | FMP (`fmp_*`, 29 tools) | Qualtrim (`qualtrim_*`, 22 tools) |
 |---|---|---|
 | What | Financial Modeling Prep, a documented public API | Qualtrim's private API, read off their shipped web bundle |
 | Holds | Raw data — statements, quotes, ratios, estimates, prices, dividends | A derived layer built on FMP, plus the user's own holdings |

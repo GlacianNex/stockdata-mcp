@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from stockdata_mcp.server import mcp
+from fmp_qualtrim_mcp.server import mcp
 
 # Plausible arguments per tool. Tools absent here take no arguments.
 ARGS: dict[str, dict] = {

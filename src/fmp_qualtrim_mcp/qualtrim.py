@@ -30,7 +30,7 @@ from .util import Throttle, env_flag
 
 BASE_URL = os.environ.get("QUALTRIM_BASE_URL", "https://www.qualtrim.com")
 
-_DEFAULT_CACHE = Path.home() / ".cache" / "stockdata-mcp" / "qualtrim-session.json"
+_DEFAULT_CACHE = Path.home() / ".cache" / "fmp-qualtrim-mcp" / "qualtrim-session.json"
 SESSION_CACHE = Path(os.environ.get("QUALTRIM_SESSION_CACHE", str(_DEFAULT_CACHE))).expanduser()
 
 SESSION_COOKIE = "connect.sid"
